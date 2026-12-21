@@ -1,15 +1,27 @@
-/* UI for the daily report tool: table of ships, saved locally, exports Excel + PDF. */
+/* UI for the daily report tool.
+   - rows: add / delete (with undo) / resize; columns resize
+   - reference list (his تراكي sheet or CSV): pick a ship, client/cargo/qty fill in
+   - sender name printed under the table
+   - a calculator at the bottom that never reaches the exports
+   - exports: Excel + PDF, built offline */
 (function () {
   'use strict';
   var T = window.RT, RM = window.ReportModel;
   var KEY = 'shipReport.v1';
+  var LISTKEY = 'shipReport.list.v1';
+
   var NUMKEYS = { qty: 1, merqab: 1, handler: 1, barri: 1, khortoum: 1, soyour: 1, dock: 1, dWardeya: 1, dTotal: 1, nWardeya: 1, nTotal: 1 };
-  var TEXTAREA = { dNotes: 1, nNotes: 1, store: 1 };
+  var DEFCOL = {
+    idx: 46, dock: 80, ship: 155, company: 135, cargo: 135, qty: 95,
+    merqab: 62, handler: 64, barri: 58, khortoum: 60, soyour: 60,
+    dWardeya: 80, dTotal: 80, dRemain: 80, dNotes: 190,
+    nWardeya: 72, nTotal: 72, nRemain: 72, nNotes: 175, store: 155, kind: 88
+  };
+  var UIKEYS = T.COLS.map(function (c) { return c.k; }).concat(['kind']);
 
   function todayISO() {
     var d = new Date();
-    var m = ('0' + (d.getMonth() + 1)).slice(-2), day = ('0' + d.getDate()).slice(-2);
-    return d.getFullYear() + '-' + m + '-' + day;
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
   }
   function blankRow() {
     var r = { kind: 'discharge' };
@@ -18,32 +30,49 @@
   }
   function blankRows(n) { var a = []; for (var i = 0; i < n; i++) a.push(blankRow()); return a; }
 
-  var state = { date: todayISO(), rows: blankRows(5) };
+  var state = { date: todayISO(), sender: '', rows: blankRows(5), ui: { colW: {}, rowH: {} } };
   try {
     var raw = localStorage.getItem(KEY);
     if (raw) {
       var saved = JSON.parse(raw);
-      if (saved && saved.rows && saved.rows.length) {
+      if (saved) {
         state.date = saved.date || state.date;
-        state.rows = saved.rows.map(function (r) {
-          var b = blankRow();
-          Object.keys(b).forEach(function (k) { if (r[k] !== undefined && r[k] !== null) b[k] = r[k]; });
-          return b;
-        });
+        state.sender = saved.sender || '';
+        if (saved.ui) { state.ui.colW = saved.ui.colW || {}; state.ui.rowH = saved.ui.rowH || {}; }
+        if (saved.rows && saved.rows.length) {
+          state.rows = saved.rows.map(function (r) {
+            var b = blankRow();
+            Object.keys(b).forEach(function (k) { if (r[k] !== undefined && r[k] !== null) b[k] = r[k]; });
+            return b;
+          });
+        }
       }
     }
-  } catch (e) { /* ignore a broken store */ }
+  } catch (e) { }
+
+  var list = null;          // { headers: [], rows: [[]], map: {ship, company, cargo, qty, dock} }
+  var pendingList = null;   // parsed but not saved yet
+  try {
+    var rawList = localStorage.getItem(LISTKEY);
+    if (rawList) list = JSON.parse(rawList);
+  } catch (e) { }
 
   var saveTimer = null;
   function save() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(function () {
-      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {}
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { }
     }, 250);
+  }
+  function saveList() {
+    try {
+      if (list) localStorage.setItem(LISTKEY, JSON.stringify(list));
+      else localStorage.removeItem(LISTKEY);
+    } catch (e) { showMsg('القائمة كبيرة على الحفظ في المتصفح.', true); }
   }
 
   function model() {
-    return { date: state.date, rows: state.rows.slice() };
+    return { date: state.date, sender: state.sender, rows: state.rows.slice() };
   }
 
   function el(tag, attrs, children) {
@@ -53,55 +82,86 @@
       else if (k === 'class') n.className = attrs[k];
       else n.setAttribute(k, attrs[k]);
     });
-    (children || []).forEach(function (c) { n.appendChild(c); });
+    (children || []).forEach(function (c) { if (c) n.appendChild(c); });
     return n;
   }
 
-  /* ---------- header ---------- */
+  /* ================= header ================= */
   function buildHead() {
     var head = document.getElementById('head');
     head.innerHTML = '';
     var g1 = el('tr', { class: 'groups' });
     var g2 = el('tr');
-    function th(text, span, cls) {
+    function th(text, span, cls, key) {
       var a = { text: text };
       if (span > 1) a.colspan = span;
       if (cls) a.class = cls;
-      return el('th', a);
+      var n = el('th', a);
+      if (key) {
+        n.setAttribute('data-col', key);
+        var grip = el('div', { class: 'cgrip', title: 'اسحب لتغيير العرض' });
+        grip.setAttribute('data-grip', key);
+        n.appendChild(grip);
+      }
+      return n;
     }
-    // right-to-left order, same as the printed report
     g1.appendChild(th('', 1)); g1.appendChild(th('', 1)); g1.appendChild(th('', 1));
     g1.appendChild(th('', 1)); g1.appendChild(th('', 1)); g1.appendChild(th('', 1));
     g1.appendChild(th('عدد الأوناش/ الشفاطات / السيور', 5));
     g1.appendChild(th('نهاري', 4, 'day'));
     g1.appendChild(th('ليلي', 4, 'night'));
     g1.appendChild(th('', 2));
-    g2.appendChild(th('م', 1));
-    g2.appendChild(th('رصيف التراكي', 1));
-    g2.appendChild(th('إسم الباخرة', 1));
-    g2.appendChild(th('الشركة', 1));
-    g2.appendChild(th('البضاعة', 1));
-    g2.appendChild(th('الكمية بالطن', 1));
-    ['مركب', 'هاندلر', 'برى', 'خرطوم', 'سيور'].forEach(function (t) { g2.appendChild(th(t, 1)); });
-    ['ورديه', 'اجمالى', 'متبقى', 'ملاحظات'].forEach(function (t) { g2.appendChild(th(t, 1, 'day')); });
-    ['ورديه', 'اجمالى', 'متبقى', 'ملاحظات'].forEach(function (t) { g2.appendChild(th(t, 1, 'night')); });
-    g2.appendChild(th('المخزن / الساحة', 1));
-    g2.appendChild(th('شحن/تفريغ', 1));
+    g2.appendChild(th('م', 1, '', 'idx'));
+    g2.appendChild(th('رصيف التراكي', 1, '', 'dock'));
+    g2.appendChild(th('إسم الباخرة', 1, '', 'ship'));
+    g2.appendChild(th('الشركة', 1, '', 'company'));
+    g2.appendChild(th('البضاعة', 1, '', 'cargo'));
+    g2.appendChild(th('الكمية بالطن', 1, '', 'qty'));
+    [['merqab', 'مركب'], ['handler', 'هاندلر'], ['barri', 'برى'], ['khortoum', 'خرطوم'], ['soyour', 'سيور']]
+      .forEach(function (p) { g2.appendChild(th(p[1], 1, '', p[0])); });
+    [['dWardeya', 'ورديه'], ['dTotal', 'اجمالى'], ['dRemain', 'متبقى'], ['dNotes', 'ملاحظات']]
+      .forEach(function (p) { g2.appendChild(th(p[1], 1, 'day', p[0])); });
+    [['nWardeya', 'ورديه'], ['nTotal', 'اجمالى'], ['nRemain', 'متبقى'], ['nNotes', 'ملاحظات']]
+      .forEach(function (p) { g2.appendChild(th(p[1], 1, 'night', p[0])); });
+    g2.appendChild(th('المخزن / الساحة', 1, '', 'store'));
+    g2.appendChild(th('شحن/تفريغ', 1, '', 'kind'));
     head.appendChild(g1); head.appendChild(g2);
+    buildCols();
   }
 
-  /* ---------- body ---------- */
+  function buildCols() {
+    var cg = document.getElementById('cols');
+    cg.innerHTML = '';
+    var total = 0;
+    UIKEYS.forEach(function (k) {
+      var w = state.ui.colW[k] || DEFCOL[k] || 80;
+      total += w;
+      var c = document.createElement('col');
+      c.style.width = w + 'px';
+      c.setAttribute('data-col', k);
+      cg.appendChild(c);
+    });
+    document.getElementById('grid').style.width = total + 'px';
+  }
+
+  /* ================= body ================= */
   function buildBody() {
     var body = document.getElementById('body');
     body.innerHTML = '';
     state.rows.forEach(function (row, i) {
       var tr = el('tr', { 'data-i': i });
+      if (state.ui.rowH[i]) tr.style.height = state.ui.rowH[i] + 'px';
+
       var tdIdx = el('td', { class: 'idx' });
       tdIdx.appendChild(el('span', { class: 'num', text: String(i + 1) }));
       var del = el('button', { class: 'rowdel', type: 'button', title: 'حذف الصف', text: '\u00d7' });
-      del.setAttribute('data-del', i);
+      del.setAttribute('data-del', String(i));
       tdIdx.appendChild(del);
+      var rgrip = el('div', { class: 'rgrip', title: 'اسحب لتغيير ارتفاع الصف' });
+      rgrip.setAttribute('data-rgrip', String(i));
+      tdIdx.appendChild(rgrip);
       tr.appendChild(tdIdx);
+
       T.COLS.forEach(function (c) {
         if (c.k === 'idx') return;
         var cls = '';
@@ -121,7 +181,9 @@
         var td2 = el('td', { class: cls });
         var inp;
         if (c.k === 'dNotes' || c.k === 'nNotes') {
-          inp = el('textarea', { rows: 2, 'data-k': c.k, placeholder: 'ملاحظات' });
+          inp = el('textarea', { rows: 2, 'data-k': c.k, placeholder: '' });
+        } else if (c.k === 'ship') {
+          inp = el('input', { type: 'text', 'data-k': c.k, list: 'shipOptions', placeholder: 'اكتب أو اختار' });
         } else if (NUMKEYS[c.k]) {
           inp = el('input', { type: 'text', inputmode: 'decimal', 'data-k': c.k });
         } else {
@@ -131,7 +193,7 @@
         td2.appendChild(inp);
         tr.appendChild(td2);
       });
-      // discharge / load
+
       var tdKind = el('td', { class: 'kind' });
       var sel = el('select', { 'data-k': 'kind' });
       [['discharge', 'تفريغ'], ['load', 'شحن']].forEach(function (o) {
@@ -143,6 +205,7 @@
       tr.appendChild(tdKind);
       body.appendChild(tr);
     });
+    refreshListInfo();
   }
 
   function fmt(v, f) {
@@ -189,18 +252,413 @@
     row('اجمالى الشحن', s.load, s.hasLoad);
   }
 
-  /* ---------- events ---------- */
+  /* ================= reference list ================= */
+  function norm(s) {
+    return String(s === undefined || s === null ? '' : s).replace(/\s+/g, ' ').trim().toLowerCase();
+  }
+  function findShip(name) {
+    if (!list || !list.rows || !list.rows.length) return -1;
+    var n = norm(name);
+    if (!n) return -1;
+    var ci = list.map.ship;
+    for (var i = 0; i < list.rows.length; i++) {
+      if (norm(list.rows[i][ci]) === n) return i;
+    }
+    return -1;
+  }
+
+  function fillFromList(i) {
+    var row = state.rows[i];
+    if (!row) return false;
+    var idx = findShip(row.ship);
+    if (idx < 0) return false;
+    var rec = list.rows[idx], changed = false;
+    [['dock', 'dock'], ['company', 'company'], ['cargo', 'cargo'], ['qty', 'qty']].forEach(function (p) {
+      var ci = list.map[p[1]];
+      if (ci === undefined || ci === null || ci < 0) return;
+      var v = rec[ci];
+      if (v === undefined || v === null || v === '') return;
+      if (String(row[p[0]]) !== String(v)) { row[p[0]] = v; changed = true; }
+    });
+    if (changed) {
+      var tr = document.querySelector('tr[data-i="' + i + '"]');
+      if (tr) ['dock', 'company', 'cargo', 'qty'].forEach(function (k) {
+        var inp = tr.querySelector('[data-k="' + k + '"]');
+        if (inp) inp.value = row[k];
+      });
+      save();
+      refreshCalc();
+    }
+    return changed;
+  }
+
+  function refreshShipOptions() {
+    var dl = document.getElementById('shipOptions');
+    dl.innerHTML = '';
+    if (!list || !list.rows) return;
+    var ci = list.map.ship;
+    var seen = {};
+    list.rows.forEach(function (r) {
+      var v = r[ci];
+      if (!v) return;
+      var k = norm(v);
+      if (seen[k]) return;
+      seen[k] = 1;
+      var o = document.createElement('option');
+      o.value = v;
+      dl.appendChild(o);
+    });
+  }
+
+  function refreshListInfo() {
+    var box = document.getElementById('listInfo');
+    if (!box) return;
+    if (list && list.rows && list.rows.length) {
+      box.innerHTML = '';
+      box.appendChild(el('span', { text: 'القائمة: ' + list.rows.length + ' سطر' }));
+      var b = el('button', { class: 'ghost small', type: 'button', text: 'تغيير القائمة' });
+      b.addEventListener('click', function () { document.getElementById('listFile').click(); });
+      var c = el('button', { class: 'ghost small danger', type: 'button', text: 'مسح القائمة' });
+      c.addEventListener('click', function () {
+        list = null; saveList(); refreshShipOptions(); refreshListInfo();
+        showMsg('اتمسحت القائمة.');
+      });
+      box.appendChild(b);
+      box.appendChild(c);
+    } else {
+      box.textContent = 'مفيش قائمة محمّلة. ارفع شيت التراكي أو CSV وهتظهر البواخر في اختيار إسم الباخرة.';
+    }
+  }
+
+  /* ---- file reading: csv or xlsx ---- */
+  function readFile(file) {
+    var name = (file.name || '').toLowerCase();
+    var fr = new FileReader();
+    fr.onload = function () {
+      try {
+        if (name.slice(-4) === '.csv' || name.slice(-4) === '.txt') {
+          handleParsed(parseCsv(new TextDecoder('utf-8').decode(new Uint8Array(fr.result))));
+        } else {
+          readXlsx(fr.result).then(handleParsed).catch(function (e) {
+            showMsg('مقدرتش أقرا الملف: ' + e.message + '. لو الشيت قديم، اعمله Save As CSV وارفعه.', true);
+          });
+        }
+      } catch (e) {
+        showMsg('مقدرتش أقرا الملف: ' + e.message, true);
+      }
+    };
+    fr.readAsArrayBuffer(file);
+  }
+
+  function parseCsv(text) {
+    text = text.replace(/^\uFEFF/, '');
+    var lines = text.split(/\r\n|\n|\r/).filter(function (l) { return l.trim() !== ''; });
+    var delim = ',';
+    var head = lines[0] || '';
+    if ((head.match(/;/g) || []).length > (head.match(/,/g) || []).length) delim = ';';
+    if ((head.match(/\t/g) || []).length > (head.match(/[,;]/g) || []).length) delim = '\t';
+    return lines.map(function (line) {
+      var out = [], cur = '', q = false;
+      for (var i = 0; i < line.length; i++) {
+        var ch = line[i];
+        if (q) {
+          if (ch === '"' && line[i + 1] === '"') { cur += '"'; i++; }
+          else if (ch === '"') q = false;
+          else cur += ch;
+        } else if (ch === '"') q = true;
+        else if (ch === delim) { out.push(cur.trim()); cur = ''; }
+        else cur += ch;
+      }
+      out.push(cur.trim());
+      return out;
+    });
+  }
+
+  function colIndex(ref) {
+    var m = /^([A-Z]+)/.exec(ref || '');
+    if (!m) return -1;
+    var s = m[1], n = 0;
+    for (var i = 0; i < s.length; i++) n = n * 26 + (s.charCodeAt(i) - 64);
+    return n - 1;
+  }
+
+  function readXlsx(buf) {
+    return parseZip(new Uint8Array(buf)).then(function (files) {
+      var dec = new TextDecoder('utf-8');
+      var shared = [];
+      if (files['xl/sharedStrings.xml']) {
+        var doc = new DOMParser().parseFromString(dec.decode(files['xl/sharedStrings.xml']), 'application/xml');
+        var sis = doc.getElementsByTagName('si');
+        for (var i = 0; i < sis.length; i++) {
+          var ts = sis[i].getElementsByTagName('t'), s = '';
+          for (var j = 0; j < ts.length; j++) s += ts[j].textContent;
+          shared.push(s);
+        }
+      }
+      var sheetKey = 'xl/worksheets/sheet1.xml';
+      if (!files[sheetKey]) {
+        var k = Object.keys(files).filter(function (n) { return /^xl\/worksheets\/.*\.xml$/.test(n); })[0];
+        if (!k) throw new Error('مفيش شيت جوه الملف');
+        sheetKey = k;
+      }
+      var sdoc = new DOMParser().parseFromString(dec.decode(files[sheetKey]), 'application/xml');
+      var rows = [], rnodes = sdoc.getElementsByTagName('row');
+      for (var r = 0; r < rnodes.length; r++) {
+        var cells = rnodes[r].getElementsByTagName('c'), row = [];
+        for (var c = 0; c < cells.length; c++) {
+          var ref = cells[c].getAttribute('r'), ci = colIndex(ref);
+          var t = cells[c].getAttribute('t'), v = '', txt = '';
+          var vn = cells[c].getElementsByTagName('v')[0];
+          if (t === 's' && vn) v = shared[+vn.textContent] || '';
+          else if (t === 'inlineStr') {
+            var isn = cells[c].getElementsByTagName('t');
+            for (var q = 0; q < isn.length; q++) txt += isn[q].textContent;
+            v = txt;
+          } else if (vn) v = vn.textContent;
+          if (ci >= 0) row[ci] = v;
+        }
+        if (row.length) rows.push(row);
+      }
+      return rows;
+    });
+  }
+
+  function parseZip(u8) {
+    var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    var eocd = -1;
+    for (var i = u8.length - 22; i >= 0 && i > u8.length - 66000; i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('الملف مش ZIP صالح');
+    var count = dv.getUint16(eocd + 10, true), cdOff = dv.getUint32(eocd + 16, true);
+    var entries = [], p = cdOff;
+    for (var n = 0; n < count; n++) {
+      if (dv.getUint32(p, true) !== 0x02014b50) break;
+      var method = dv.getUint16(p + 10, true);
+      var csize = dv.getUint32(p + 20, true);
+      var nameLen = dv.getUint16(p + 28, true), extraLen = dv.getUint16(p + 30, true), cmtLen = dv.getUint16(p + 32, true);
+      var localOff = dv.getUint32(p + 42, true);
+      var name = new TextDecoder('utf-8').decode(u8.subarray(p + 46, p + 46 + nameLen));
+      entries.push({ name: name, method: method, csize: csize, localOff: localOff });
+      p += 46 + nameLen + extraLen + cmtLen;
+    }
+    var jobs = entries.filter(function (e) { return /^xl\/(worksheets\/|sharedStrings)/.test(e.name); });
+    return Promise.all(jobs.map(function (e) {
+      var lo = e.localOff;
+      var nl = dv.getUint16(lo + 26, true), el = dv.getUint16(lo + 28, true);
+      var start = lo + 30 + nl + el;
+      var data = u8.subarray(start, start + e.csize);
+      if (e.method === 0) return Promise.resolve([e.name, data]);
+      if (typeof DecompressionStream === 'undefined') throw new Error('المتصفح ده مش بيفك ضغط الملفات، استخدم Chrome أو ارفع CSV');
+      var ds = new DecompressionStream('deflate-raw');
+      return new Response(new Blob([data]).stream().pipeThrough(ds)).arrayBuffer()
+        .then(function (ab) { return [e.name, new Uint8Array(ab)]; });
+    })).then(function (pairs) {
+      var out = {};
+      pairs.forEach(function (p2) { out[p2[0]] = p2[1]; });
+      return out;
+    });
+  }
+
+  /* ---- column mapping ---- */
+  var MAPFIELDS = [
+    ['ship', 'إسم الباخرة', ['باخرة', 'الباخرة', 'مركب', 'المركب', 'سفينة', 'vessel', 'ship']],
+    ['company', 'العميل / الشركة', ['عميل', 'العميل', 'شركة', 'الشركة', 'client', 'customer', 'owner']],
+    ['cargo', 'نوع البضاعة', ['بضاعة', 'البضاعة', 'صنف', 'الصنف', 'نوع', 'cargo', 'commodity', 'goods']],
+    ['qty', 'الكمية', ['كمية', 'الكمية', 'طن', 'أطنان', 'quantity', 'qty', 'ton', 'tons']],
+    ['dock', 'رصيف التراكي', ['رصيف', 'الرصيف', 'تراكي', 'التراكي', 'berth', 'dock']]
+  ];
+
+  function guessMap(headers) {
+    var map = {};
+    MAPFIELDS.forEach(function (f) {
+      map[f[0]] = -1;
+      for (var i = 0; i < headers.length; i++) {
+        var h = norm(headers[i]);
+        if (!h) continue;
+        for (var k = 0; k < f[2].length; k++) {
+          if (h.indexOf(norm(f[2][k])) >= 0) { map[f[0]] = i; return; }
+        }
+      }
+    });
+    return map;
+  }
+
+  function handleParsed(rows) {
+    if (!rows || !rows.length) { showMsg('الملف فاضي.', true); return; }
+    var headAt = 0;
+    for (var i = 0; i < Math.min(rows.length, 8); i++) {
+      var filled = (rows[i] || []).filter(function (c) { return String(c).trim() !== ''; }).length;
+      if (filled >= 2) { headAt = i; break; }
+    }
+    var headers = (rows[headAt] || []).map(function (h) { return String(h || '').trim(); });
+    var body = rows.slice(headAt + 1).filter(function (r) {
+      return (r || []).some(function (c) { return String(c).trim() !== ''; });
+    });
+    pendingList = { headers: headers, rows: body, map: guessMap(headers) };
+    showMapPanel();
+  }
+
+  function showMapPanel() {
+    var panel = document.getElementById('mapPanel');
+    var grid = document.getElementById('mapGrid');
+    grid.innerHTML = '';
+    var p = pendingList;
+    grid.appendChild(el('div', { class: 'maphint', text: 'لقيته ' + p.rows.length + ' سطر و' + p.headers.length + ' عمود. ظبط الأعمدة لو التخمين غلط:' }));
+    MAPFIELDS.forEach(function (f) {
+      var row = el('label', { class: 'maprow' });
+      row.appendChild(el('span', { text: f[1] }));
+      var sel = el('select', { 'data-field': f[0] });
+      sel.appendChild(el('option', { value: '-1', text: '— مش موجود —' }));
+      p.headers.forEach(function (h, i) {
+        var o = el('option', { value: String(i), text: h || ('عمود ' + (i + 1)) });
+        if (p.map[f[0]] === i) o.selected = true;
+        sel.appendChild(o);
+      });
+      sel.addEventListener('change', function () { p.map[f[0]] = parseInt(sel.value, 10); });
+      row.appendChild(sel);
+      grid.appendChild(row);
+    });
+    panel.hidden = false;
+  }
+
+  function commitList() {
+    if (!pendingList) return;
+    if (pendingList.map.ship < 0) { showMsg('اختار عمود إسم الباخرة الأول.', true); return; }
+    list = pendingList;
+    pendingList = null;
+    saveList();
+    document.getElementById('mapPanel').hidden = true;
+    refreshShipOptions();
+    refreshListInfo();
+    showMsg('اتحفظت القائمة (' + list.rows.length + ' سطر). اكتب اسم الباخرة وهيتملا لوحده.');
+  }
+
+  /* ================= calculator ================= */
+  function evalExpr(src) {
+    var s = String(src).replace(/,/g, '').replace(/[٠-٩]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); });
+    var i = 0;
+    function ws() { while (i < s.length && /\s/.test(s[i])) i++; }
+    function num() {
+      ws();
+      var st = i;
+      while (i < s.length && /[0-9.]/.test(s[i])) i++;
+      if (st === i) return NaN;
+      return parseFloat(s.slice(st, i));
+    }
+    function factor() {
+      ws();
+      if (s[i] === '-') { i++; return -factor(); }
+      if (s[i] === '+') { i++; return factor(); }
+      if (s[i] === '(') { i++; var v = expr(); ws(); if (s[i] === ')') i++; return v; }
+      return num();
+    }
+    function term() {
+      var v = factor();
+      for (;;) {
+        ws();
+        var c = s[i];
+        if (c === '*' || c === 'x' || c === '×' || c === '/' || c === '÷') {
+          i++;
+          var r = factor();
+          v = (c === '*' || c === 'x' || c === '×') ? v * r : v / r;
+        } else return v;
+      }
+    }
+    function expr() {
+      var v = term();
+      for (;;) {
+        ws();
+        var c = s[i];
+        if (c === '+' || c === '-') { i++; var r = term(); v = (c === '+') ? v + r : v - r; }
+        else return v;
+      }
+    }
+    var val = expr();
+    ws();
+    if (i < s.length) return NaN;
+    return val;
+  }
+
+  function fmtCalc(v) {
+    if (!isFinite(v)) return '—';
+    var r = Math.round(v * 1000) / 1000;
+    var neg = r < 0;
+    var parts = String(Math.abs(r)).split('.');
+    parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return (neg ? '-' : '') + parts.join('.');
+  }
+
+  var tape = [];
+  function calcInput() {
+    var v = document.getElementById('calcIn').value;
+    var out = document.getElementById('calcOut');
+    if (!v.trim()) { out.textContent = '0'; return; }
+    var r = evalExpr(v);
+    out.textContent = isFinite(r) ? fmtCalc(r) : '؟';
+  }
+  function calcPush() {
+    var v = document.getElementById('calcIn').value;
+    if (!v.trim()) return;
+    var r = evalExpr(v);
+    if (!isFinite(r)) { showMsg('المعادلة مش مفهومة.', true); return; }
+    tape.unshift({ expr: v, val: fmtCalc(r) });
+    tape = tape.slice(0, 8);
+    renderTape();
+    document.getElementById('calcIn').value = '';
+    document.getElementById('calcOut').textContent = '0';
+  }
+  function renderTape() {
+    var ol = document.getElementById('calcTape');
+    ol.innerHTML = '';
+    tape.forEach(function (t) {
+      var li = el('li');
+      li.appendChild(el('span', { class: 'expr', text: t.expr }));
+      li.appendChild(el('span', { class: 'eq', text: '=' }));
+      var b = el('button', { class: 'tapeval', type: 'button', text: t.val, title: 'حط الناتج في الآلة' });
+      b.addEventListener('click', function () {
+        var inp = document.getElementById('calcIn');
+        inp.value = (inp.value ? inp.value + ' + ' : '') + t.val.replace(/,/g, '');
+        calcInput();
+      });
+      li.appendChild(b);
+      ol.appendChild(li);
+    });
+  }
+
+  /* ================= events ================= */
   function onInput(e) {
     var t = e.target;
     if (!t || !t.dataset || !t.dataset.k) return;
     var tr = t.closest('tr');
-    if (!tr) return;
+    if (!tr || !tr.hasAttribute('data-i')) return;
     var i = +tr.getAttribute('data-i');
     var k = t.dataset.k;
     if (k === 'kind') state.rows[i].kind = t.value;
     else state.rows[i][k] = t.value;
     save();
     refreshCalc();
+    if (k === 'ship') fillFromList(i);
+  }
+
+  var lastDeleted = null;
+  function deleteRow(i) {
+    if (state.rows.length <= 1) { showMsg('ما ينفعش تمسح آخر صف.', true); return; }
+    lastDeleted = { i: i, row: state.rows[i] };
+    state.rows.splice(i, 1);
+    save();
+    buildBody();
+    refreshCalc();
+    showUndo('اتمسح صف ' + (i + 1) + '.');
+  }
+  function undoDelete() {
+    if (!lastDeleted) return;
+    state.rows.splice(lastDeleted.i, 0, lastDeleted.row);
+    lastDeleted = null;
+    save();
+    buildBody();
+    refreshCalc();
+    showMsg('رجّعت الصف.');
   }
 
   function addRow() {
@@ -212,11 +670,24 @@
 
   function showMsg(text, isErr) {
     var m = document.getElementById('msg');
-    m.textContent = text;
+    m.innerHTML = '';
+    m.appendChild(el('span', { text: text }));
     m.className = 'msg' + (isErr ? ' err' : '');
     m.hidden = false;
     clearTimeout(showMsg._t);
     showMsg._t = setTimeout(function () { m.hidden = true; }, 6000);
+  }
+  function showUndo(text) {
+    var m = document.getElementById('msg');
+    m.innerHTML = '';
+    m.appendChild(el('span', { text: text }));
+    var b = el('button', { class: 'ghost small', type: 'button', text: 'تراجع' });
+    b.addEventListener('click', function () { undoDelete(); m.hidden = true; });
+    m.appendChild(b);
+    m.className = 'msg';
+    m.hidden = false;
+    clearTimeout(showMsg._t);
+    showMsg._t = setTimeout(function () { m.hidden = true; lastDeleted = null; }, 8000);
   }
 
   function download(bytes, name, mime) {
@@ -230,31 +701,21 @@
     setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1500);
   }
 
-  function stamp() {
-    return (state.date || todayISO()).replace(/-/g, '-');
-  }
+  function stamp() { return state.date || todayISO(); }
 
   function doXlsx() {
     try {
       var bytes = window.ReportXlsx.build(model());
-      download(bytes, 'بواخر-' + stamp() + '.xlsx',
-        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      download(bytes, 'بواخر-' + stamp() + '.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       showMsg('اتنزل ملف الإكسل.');
-    } catch (err) {
-      showMsg('حصلت مشكلة في تكوين الإكسل: ' + err.message, true);
-      throw err;
-    }
+    } catch (err) { showMsg('حصلت مشكلة في تكوين الإكسل: ' + err.message, true); }
   }
-
   function doPdf() {
     try {
       var bytes = window.ReportPdf.build(model());
       download(bytes, 'بواخر-' + stamp() + '.pdf', 'application/pdf');
       showMsg('اتنزل ملف الـ PDF.');
-    } catch (err) {
-      showMsg('حصلت مشكلة في تكوين الـ PDF: ' + err.message, true);
-      throw err;
-    }
+    } catch (err) { showMsg('حصلت مشكلة في تكوين الـ PDF: ' + err.message, true); }
   }
 
   function clearAll() {
@@ -267,34 +728,110 @@
     refreshCalc();
   }
 
-  /* ---------- boot ---------- */
+  /* ---- resizing ---- */
+  var drag = null;
+  function startDrag(kind, key, ev) {
+    ev.preventDefault();
+    var col = document.querySelector('col[data-col="' + key + '"]');
+    drag = {
+      kind: kind, key: key, x: ev.clientX, y: ev.clientY,
+      w: col ? parseInt(col.style.width, 10) || DEFCOL[key] || 80 : 80,
+      h: state.ui.rowH[key] || 40
+    };
+    document.body.classList.add('dragging');
+  }
+  function onMove(ev) {
+    if (!drag) return;
+    if (drag.kind === 'col') {
+      var w = Math.max(38, drag.w - (ev.clientX - drag.x));
+      state.ui.colW[drag.key] = Math.round(w);
+      var col = document.querySelector('col[data-col="' + drag.key + '"]');
+      if (col) col.style.width = Math.round(w) + 'px';
+      var tot = 0;
+      UIKEYS.forEach(function (k) { tot += (k === drag.key ? Math.round(w) : (state.ui.colW[k] || DEFCOL[k] || 80)); });
+      document.getElementById('grid').style.width = tot + 'px';
+    } else {
+      var h = Math.max(34, drag.h + (ev.clientY - drag.y));
+      state.ui.rowH[drag.key] = Math.round(h);
+      var tr = document.querySelector('tr[data-i="' + drag.key + '"]');
+      if (tr) tr.style.height = Math.round(h) + 'px';
+    }
+  }
+  function endDrag() {
+    if (!drag) return;
+    drag = null;
+    document.body.classList.remove('dragging');
+    save();
+  }
+
+  /* ================= boot ================= */
   document.addEventListener('DOMContentLoaded', function () {
     document.getElementById('date').value = state.date;
+    document.getElementById('sender').value = state.sender || '';
     document.getElementById('date').addEventListener('change', function (e) {
       state.date = e.target.value || todayISO();
       save();
     });
+    document.getElementById('sender').addEventListener('input', function (e) {
+      state.sender = e.target.value;
+      save();
+    });
+
     buildHead();
     buildBody();
     refreshCalc();
-    document.getElementById('body').addEventListener('input', onInput);
-    document.getElementById('body').addEventListener('change', onInput);
-    document.getElementById('body').addEventListener('click', function (e) {
+    refreshShipOptions();
+    refreshListInfo();
+
+    var body = document.getElementById('body');
+    body.addEventListener('input', onInput);
+    body.addEventListener('change', onInput);
+    body.addEventListener('click', function (e) {
       var b = e.target.closest('[data-del]');
-      if (!b) return;
-      var i = +b.getAttribute('data-del');
-      if (state.rows.length <= 1) return;
-      state.rows.splice(i, 1);
-      save();
-      buildBody();
-      refreshCalc();
+      if (b) { deleteRow(+b.getAttribute('data-del')); return; }
     });
+    document.getElementById('head').addEventListener('mousedown', function (e) {
+      var g = e.target.closest('[data-grip]');
+      if (g) startDrag('col', g.getAttribute('data-grip'), e);
+    });
+    body.addEventListener('mousedown', function (e) {
+      var g = e.target.closest('[data-rgrip]');
+      if (g) startDrag('row', g.getAttribute('data-rgrip'), e);
+    });
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', endDrag);
+
     document.getElementById('addRow').addEventListener('click', addRow);
     document.getElementById('clearAll').addEventListener('click', clearAll);
     document.getElementById('getXlsx').addEventListener('click', doXlsx);
     document.getElementById('getPdf').addEventListener('click', doPdf);
+
+    document.getElementById('listBtn').addEventListener('click', function () {
+      document.getElementById('listFile').click();
+    });
+    document.getElementById('listFile').addEventListener('change', function (e) {
+      if (e.target.files && e.target.files[0]) readFile(e.target.files[0]);
+      e.target.value = '';
+    });
+    document.getElementById('mapSave').addEventListener('click', commitList);
+    document.getElementById('mapCancel').addEventListener('click', function () {
+      pendingList = null;
+      document.getElementById('mapPanel').hidden = true;
+    });
+
+    var ci = document.getElementById('calcIn');
+    ci.addEventListener('input', calcInput);
+    ci.addEventListener('keydown', function (e) { if (e.key === 'Enter') calcPush(); });
+    document.getElementById('calcGo').addEventListener('click', calcPush);
+    document.getElementById('calcClear').addEventListener('click', function () {
+      tape = []; renderTape(); ci.value = ''; document.getElementById('calcOut').textContent = '0';
+    });
   });
 
-  // for the offline test harness
-  window.__reportApp = { state: state, model: model, doXlsx: doXlsx, doPdf: doPdf };
+  window.__reportApp = {
+    state: state, model: model, doXlsx: doXlsx, doPdf: doPdf, evalExpr: evalExpr, fmtCalc: fmtCalc,
+    setList: function (l) { list = l; refreshShipOptions(); refreshListInfo(); },
+    getList: function () { return list; },
+    deleteRow: deleteRow, undoDelete: undoDelete
+  };
 })();

@@ -613,6 +613,14 @@
     hline(tableBottom, tableLeft, tableRight, THICK);
     // totals: divider between the two rows only across G..R
     hline(topY(tot2), Math.min(totLab.x, geo.nRemain.x), Math.max(totLab.x + totLab.w, geo.nRemain.x + geo.nRemain.w), MED);
+    // sender name under the table, same place and look as the stamp on his scan
+    var senderName = (model.sender || '').trim();
+    if (senderName) {
+      var sw = 230, sh = 24, sx = tableRight - sw, sy = tableBottom - 34;
+      ops.push({ t: 'rect', x: sx, y: sy, w: sw, h: sh, c: rgb('#2E75B6') });
+      putHead(senderName, { x: sx, w: sw, top: sy + sh, h: sh }, 72, '#FFFFFF', 'center');
+    }
+
     // thick rule right of the company block (rows 1-3)
     ops.push({ t: 'line', x1: tableRight, y1: doc.h - M, x2: tableRight, y2: topY(4), w: THICK });
 
@@ -854,7 +862,8 @@
       totQty: sb.font('Arial', 72, true, '171616'),
       totLabel: sb.font('Arial', 48, true, '003366'),
       totNum: sb.font('Arial', 72, true, '7030A0'),
-      totCorner: sb.font('Arial', 48, true, '2F5597')
+      totCorner: sb.font('Arial', 48, true, '2F5597'),
+      sender: sb.font('Arial', 72, true, 'FFFFFF')
     };
     var FL = { white: sb.fill('FFFFFF'), blue: sb.fill('9DC3E5'), green: sb.fill('C2D69B'), greenHead: sb.fill('D6E3BC') };
     var BD = { med: sb.border(MED) };
@@ -976,8 +985,19 @@
       'A' + tot1 + ':E' + tot2, 'F' + tot1 + ':F' + tot2, 'G' + tot1 + ':K' + tot1,
       'G' + tot2 + ':K' + tot2, 'S' + tot1 + ':T' + tot2];
 
+    /* --- sender name, printed under the table like his stamp --- */
+    var lastRow = tot2;
+    var sender = (model.sender || '').trim();
+    if (sender) {
+      var sr = tot2 + 2;
+      merges.push('A' + sr + ':E' + (sr + 1));
+      put(sr, 0, sender, st(F.sender, sb.fill('2E75B6'), 0, 'center', 'center', false, 0, 0));
+      H[sr] = 90; H[sr + 1] = 90;
+      lastRow = sr + 1;
+    }
+
     /* --- sheet xml --- */
-    var lastRow = tot2, lastCol = T.COLS.length - 1;
+    var lastCol = T.COLS.length - 1;
     var x = [];
     x.push('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
     x.push('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">');

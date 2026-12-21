@@ -14,34 +14,32 @@ body{
   background:var(--bg); color:var(--ink);
   font-size:14px;
 }
+body.dragging{cursor:col-resize; user-select:none}
 .bar{
   display:flex; flex-wrap:wrap; gap:14px; align-items:flex-end; justify-content:space-between;
-  background:#fff; border-bottom:3px solid var(--blue); padding:12px 16px;
-  position:sticky; top:0; z-index:5; box-shadow:0 1px 6px rgba(0,0,0,.06);
+  background:#fff; border-bottom:3px solid var(--blue); padding:10px 16px;
+  position:sticky; top:0; z-index:20; box-shadow:0 1px 6px rgba(0,0,0,.06);
 }
 .brand .co{font-size:12px; color:#5a6b7a}
 .brand h1{font-size:19px; margin:2px 0 0; color:var(--blue-dark)}
 .tools{display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap}
-.date{font-size:12px; color:#5a6b7a; display:flex; flex-direction:column; gap:3px}
-.date input{font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px}
+.fld{font-size:12px; color:#5a6b7a; display:flex; flex-direction:column; gap:3px}
+.fld input{font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px}
+#sender{min-width:170px}
 button{
   font:inherit; padding:8px 14px; border-radius:6px; border:1px solid var(--line);
   background:#fff; color:var(--ink); cursor:pointer;
 }
 button:hover{background:#f4f8fb}
+button.small{padding:4px 9px; font-size:12px}
 button.primary{background:var(--blue-dark); border-color:var(--blue-dark); color:#fff}
 button.primary.alt{background:#1f6f43; border-color:#1f6f43}
 button.primary:hover{filter:brightness(1.1)}
 button.ghost.danger{color:#a3261b; border-color:#e3bdb8}
-main{padding:14px 16px 40px}
-.tablewrap{overflow:auto; background:#fff; border:1px solid var(--line); border-radius:8px; max-height:calc(100vh - 230px)}
-table{border-collapse:collapse; width:100%; min-width:1520px}
-thead th:nth-child(3){min-width:150px}
-thead th:nth-child(4){min-width:130px}
-thead th:nth-child(5){min-width:130px}
-thead th:nth-child(6){min-width:92px}
-thead th:nth-child(20){min-width:150px}
-th,td{border:1px solid var(--line); padding:0; text-align:center; vertical-align:middle}
+main{padding:10px 16px 40px}
+.tablewrap{overflow:auto; background:#fff; border:1px solid var(--line); border-radius:8px; max-height:calc(100vh - 300px)}
+table{border-collapse:collapse; table-layout:fixed; width:max-content; min-width:100%}
+th,td{border:1px solid var(--line); padding:0; text-align:center; vertical-align:middle; overflow:hidden}
 thead th{background:var(--blue); color:#06263f; font-weight:700; font-size:12px; padding:6px 4px; position:sticky; top:0; z-index:2}
 thead tr.groups th{background:#bcd7ee; font-size:12px}
 thead th.day{background:#bcd7ee}
@@ -51,24 +49,46 @@ td input,td select,td textarea{
   text-align:center; color:inherit;
 }
 td input:focus,td select:focus,td textarea:focus{outline:2px solid #6aa9dc; outline-offset:-2px; background:#fff}
-td.num input{direction:ltr; text-align:center; font-size:13px; min-width:64px}
-td input[data-k="qty"]{min-width:86px}
+td.num input{direction:ltr; text-align:center; font-size:13px}
+td textarea{resize:none; min-height:34px; height:100%; line-height:1.4; font-size:13px; direction:rtl; overflow:auto}
 td.calc{background:#f3f7fa; color:#3d5a70; font-variant-numeric:tabular-nums}
-td.idx{background:#f7f9fb; color:#5a6b7a; font-weight:700; white-space:nowrap}
-td.idx .num{display:inline-block; min-width:14px}
-td.idx .rowdel{opacity:.25; font-size:13px; padding:0 3px; line-height:1}
+td.idx{background:#f7f9fb; color:#5a6b7a; font-weight:700; position:relative}
+td.idx .num{display:inline-block}
+td.idx .rowdel{opacity:.45; font-size:14px; padding:0 3px; line-height:1; background:transparent; border:0; color:#a3261b; cursor:pointer}
 td.idx:hover .rowdel{opacity:1}
 td.dock{background:var(--green-head)}
 td.night{background:#fdf3f2}
-td.store{min-width:140px}
 td.store input{font-size:13px}
-td textarea{resize:vertical; min-height:34px; line-height:1.35; font-size:13px; direction:rtl}
-td.notes{min-width:170px}
 tfoot td{background:#eaf1f7; font-weight:700; font-size:12px; padding:8px 4px}
 tfoot td.calcnum{color:#4b2b8a; font-variant-numeric:tabular-nums}
-.rowdel{color:#a3261b; background:transparent; border:0; cursor:pointer; font-size:16px; padding:2px 6px}
-.msg{margin:10px 16px 0; padding:10px 12px; border-radius:6px; background:#fff7e0; border:1px solid #ecd9a0; font-size:13px}
+.msg[hidden]{display:none}
+.msg{margin:8px 16px 0; padding:8px 12px; border-radius:6px; background:#fff7e0; border:1px solid #ecd9a0; font-size:13px; display:flex; gap:10px; align-items:center}
 .msg.err{background:#fdecea; border-color:#f0b9b3}
-.hint{font-size:12px; color:#5a6b7a; line-height:1.7; max-width:1100px}
+.hint{font-size:12px; color:#5a6b7a; line-height:1.8; max-width:1200px}
 .kind{font-size:12px}
 .kind select{font-size:12px; padding:5px 2px}
+.listinfo{font-size:12px; color:#4a5b6a; padding:6px 18px; display:flex; gap:10px; align-items:center; flex-wrap:wrap}
+.panel{margin:8px 16px; background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px 14px}
+.panel .ph{font-weight:700; color:var(--blue-dark); margin-bottom:8px}
+.maphint{font-size:12px; color:#5a6b7a; margin-bottom:8px}
+.maprow{display:flex; gap:10px; align-items:center; margin:4px 0; font-size:13px}
+.maprow span{min-width:130px; color:#4a5b6a}
+.maprow select{padding:5px 8px; border:1px solid var(--line); border-radius:6px; font:inherit; min-width:200px}
+.mapactions{margin-top:10px; display:flex; gap:8px}
+/* resize handles */
+.cgrip{position:absolute; top:0; bottom:0; left:-3px; width:7px; cursor:col-resize}
+thead th{position:sticky}
+.rgrip{position:absolute; left:0; right:0; bottom:-3px; height:7px; cursor:row-resize}
+/* calculator */
+.calc{margin-top:16px; background:#fff; border:1px solid var(--line); border-radius:8px; padding:12px 14px; max-width:900px}
+.calchead{display:flex; gap:10px; align-items:baseline; margin-bottom:8px}
+.calchead strong{color:var(--blue-dark)}
+.calchead span{font-size:12px; color:#5a6b7a}
+.calcrow{display:flex; gap:8px; align-items:center}
+#calcIn{flex:1; font:inherit; padding:9px 10px; border:1px solid var(--line); border-radius:6px; direction:ltr; text-align:left}
+#calcOut{min-width:120px; text-align:center; font-weight:700; font-size:16px; color:#1f6f43; font-variant-numeric:tabular-nums}
+.tape{list-style:none; margin:10px 0 0; padding:0; font-size:13px}
+.tape li{display:flex; gap:8px; align-items:center; padding:3px 0; border-top:1px dashed #e2e8ee}
+.tape .expr{color:#5a6b7a; direction:ltr}
+.tape .eq{color:#9aa9b6}
+.tapeval{background:#eaf4ec; border:1px solid #c6e0cd; color:#1f6f43; border-radius:5px; padding:2px 8px; font:inherit; cursor:pointer}

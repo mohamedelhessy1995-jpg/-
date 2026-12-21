@@ -14,9 +14,14 @@
     <h1>بواخر / الكميات المشحونة و المفرغة</h1>
   </div>
   <div class="tools">
-    <label class="date">التاريخ
+    <label class="fld">التاريخ
       <input type="date" id="date">
     </label>
+    <label class="fld">اسم المُرسل
+      <input type="text" id="sender" placeholder="الاسم اللي يطبع تحت التقرير">
+    </label>
+    <button id="listBtn" class="ghost" type="button">رفع قائمة التراكي</button>
+    <input type="file" id="listFile" accept=".xlsx,.csv,.txt" hidden>
     <button id="addRow" class="ghost" type="button">+ صف</button>
     <button id="clearAll" class="ghost danger" type="button">مسح الكل</button>
     <button id="getXlsx" class="primary" type="button">تحميل Excel</button>
@@ -26,9 +31,21 @@
 
 <div id="msg" class="msg" hidden></div>
 
+<div id="listInfo" class="listinfo"></div>
+
+<section id="mapPanel" class="panel" hidden>
+  <div class="ph">ظبط أعمدة القائمة</div>
+  <div id="mapGrid"></div>
+  <div class="mapactions">
+    <button id="mapSave" class="primary" type="button">حفظ القائمة</button>
+    <button id="mapCancel" class="ghost" type="button">إلغاء</button>
+  </div>
+</section>
+
 <main>
   <div class="tablewrap">
     <table id="grid">
+      <colgroup id="cols"></colgroup>
       <thead id="head"></thead>
       <tbody id="body"></tbody>
       <tfoot id="foot"></tfoot>
@@ -38,8 +55,26 @@
     الصفوف الفاضية ما تطلعش في التقرير. «متبقى» بتتحسب لوحدها = الكمية − اجمالى الوردية،
     وصفوف الاجماليات تحت بتتحسب لوحدها كمان. اختار «شحن» أو «تفريغ» لكل باخرة عشان صفوف
     «اجمالى التفريغ» و«اجمالى الشحن» تتجمع صح.
+    اسحب من حد العمود أو من تحت رقم الصف لو عايز توسّع خانة أو تطوّل صف، والتغيير ده للشاشة بس
+    ومش بيأثر على الطبعة.
   </p>
+
+  <section class="calc">
+    <div class="calchead">
+      <strong>آلة حاسبة</strong>
+      <span>للحساب السريع — مش بتتطبع في الـ PDF ولا في الإكسل</span>
+    </div>
+    <div class="calcrow">
+      <input id="calcIn" type="text" inputmode="text" placeholder="مثال: 42713.631 + 1245.47 - 3000" dir="ltr">
+      <button id="calcGo" class="primary" type="button">=</button>
+      <output id="calcOut">0</output>
+      <button id="calcClear" class="ghost small" type="button">تفريغ</button>
+    </div>
+    <ol id="calcTape" class="tape"></ol>
+  </section>
 </main>
+
+<datalist id="shipOptions"></datalist>
 
 <script src="fonts.js"></script>
 <script src="core.js"></script>
