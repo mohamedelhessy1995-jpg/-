@@ -1,0 +1,74 @@
+:root{
+  --blue:#9dc3e5;
+  --blue-dark:#003366;
+  --ink:#12212e;
+  --line:#c8d4de;
+  --green:#c2d69b;
+  --green-head:#d6e3bc;
+  --bg:#eef2f6;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  font-family:"Segoe UI","Tahoma","Arial",sans-serif;
+  background:var(--bg); color:var(--ink);
+  font-size:14px;
+}
+.bar{
+  display:flex; flex-wrap:wrap; gap:14px; align-items:flex-end; justify-content:space-between;
+  background:#fff; border-bottom:3px solid var(--blue); padding:12px 16px;
+  position:sticky; top:0; z-index:5; box-shadow:0 1px 6px rgba(0,0,0,.06);
+}
+.brand .co{font-size:12px; color:#5a6b7a}
+.brand h1{font-size:19px; margin:2px 0 0; color:var(--blue-dark)}
+.tools{display:flex; gap:8px; align-items:flex-end; flex-wrap:wrap}
+.date{font-size:12px; color:#5a6b7a; display:flex; flex-direction:column; gap:3px}
+.date input{font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px}
+button{
+  font:inherit; padding:8px 14px; border-radius:6px; border:1px solid var(--line);
+  background:#fff; color:var(--ink); cursor:pointer;
+}
+button:hover{background:#f4f8fb}
+button.primary{background:var(--blue-dark); border-color:var(--blue-dark); color:#fff}
+button.primary.alt{background:#1f6f43; border-color:#1f6f43}
+button.primary:hover{filter:brightness(1.1)}
+button.ghost.danger{color:#a3261b; border-color:#e3bdb8}
+main{padding:14px 16px 40px}
+.tablewrap{overflow:auto; background:#fff; border:1px solid var(--line); border-radius:8px; max-height:calc(100vh - 230px)}
+table{border-collapse:collapse; width:100%; min-width:1520px}
+thead th:nth-child(3){min-width:150px}
+thead th:nth-child(4){min-width:130px}
+thead th:nth-child(5){min-width:130px}
+thead th:nth-child(6){min-width:92px}
+thead th:nth-child(20){min-width:150px}
+th,td{border:1px solid var(--line); padding:0; text-align:center; vertical-align:middle}
+thead th{background:var(--blue); color:#06263f; font-weight:700; font-size:12px; padding:6px 4px; position:sticky; top:0; z-index:2}
+thead tr.groups th{background:#bcd7ee; font-size:12px}
+thead th.day{background:#bcd7ee}
+thead th.night{background:#f6c9c4}
+td input,td select,td textarea{
+  width:100%; border:0; background:transparent; font:inherit; padding:7px 4px;
+  text-align:center; color:inherit;
+}
+td input:focus,td select:focus,td textarea:focus{outline:2px solid #6aa9dc; outline-offset:-2px; background:#fff}
+td.num input{direction:ltr; text-align:center; font-size:13px; min-width:64px}
+td input[data-k="qty"]{min-width:86px}
+td.calc{background:#f3f7fa; color:#3d5a70; font-variant-numeric:tabular-nums}
+td.idx{background:#f7f9fb; color:#5a6b7a; font-weight:700; white-space:nowrap}
+td.idx .num{display:inline-block; min-width:14px}
+td.idx .rowdel{opacity:.25; font-size:13px; padding:0 3px; line-height:1}
+td.idx:hover .rowdel{opacity:1}
+td.dock{background:var(--green-head)}
+td.night{background:#fdf3f2}
+td.store{min-width:140px}
+td.store input{font-size:13px}
+td textarea{resize:vertical; min-height:34px; line-height:1.35; font-size:13px; direction:rtl}
+td.notes{min-width:170px}
+tfoot td{background:#eaf1f7; font-weight:700; font-size:12px; padding:8px 4px}
+tfoot td.calcnum{color:#4b2b8a; font-variant-numeric:tabular-nums}
+.rowdel{color:#a3261b; background:transparent; border:0; cursor:pointer; font-size:16px; padding:2px 6px}
+.msg{margin:10px 16px 0; padding:10px 12px; border-radius:6px; background:#fff7e0; border:1px solid #ecd9a0; font-size:13px}
+.msg.err{background:#fdecea; border-color:#f0b9b3}
+.hint{font-size:12px; color:#5a6b7a; line-height:1.7; max-width:1100px}
+.kind{font-size:12px}
+.kind select{font-size:12px; padding:5px 2px}

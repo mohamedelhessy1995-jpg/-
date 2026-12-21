@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>بواخر / الكميات المشحونة والمفرغة</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="bar">
+  <div class="brand">
+    <div class="co">سيسكوترانس للوجستيات المتطورة ش.م.م</div>
+    <h1>بواخر / الكميات المشحونة و المفرغة</h1>
+  </div>
+  <div class="tools">
+    <label class="date">التاريخ
+      <input type="date" id="date">
+    </label>
+    <button id="addRow" class="ghost" type="button">+ صف</button>
+    <button id="clearAll" class="ghost danger" type="button">مسح الكل</button>
+    <button id="getXlsx" class="primary" type="button">تحميل Excel</button>
+    <button id="getPdf" class="primary alt" type="button">تحميل PDF</button>
+  </div>
+</header>
+
+<div id="msg" class="msg" hidden></div>
+
+<main>
+  <div class="tablewrap">
+    <table id="grid">
+      <thead id="head"></thead>
+      <tbody id="body"></tbody>
+      <tfoot id="foot"></tfoot>
+    </table>
+  </div>
+  <p class="hint">
+    الصفوف الفاضية ما تطلعش في التقرير. «متبقى» بتتحسب لوحدها = الكمية − اجمالى الوردية،
+    وصفوف الاجماليات تحت بتتحسب لوحدها كمان. اختار «شحن» أو «تفريغ» لكل باخرة عشان صفوف
+    «اجمالى التفريغ» و«اجمالى الشحن» تتجمع صح.
+  </p>
+</main>
+
+<script src="fonts.js"></script>
+<script src="core.js"></script>
+<script src="exporters.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
