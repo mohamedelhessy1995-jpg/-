@@ -33,15 +33,6 @@
 
 <div id="listInfo" class="listinfo"></div>
 
-<section id="mapPanel" class="panel" hidden>
-  <div class="ph">ظبط أعمدة القائمة</div>
-  <div id="mapGrid"></div>
-  <div class="mapactions">
-    <button id="mapSave" class="primary" type="button">حفظ القائمة</button>
-    <button id="mapCancel" class="ghost" type="button">إلغاء</button>
-  </div>
-</section>
-
 <main>
   <div class="tablewrap">
     <table id="grid">
@@ -58,6 +49,17 @@
     اسحب من حد العمود أو من تحت رقم الصف لو عايز توسّع خانة أو تطوّل صف، والتغيير ده للشاشة بس
     ومش بيأثر على الطبعة.
   </p>
+
+  <section class="listpanel" id="listPanel" hidden>
+    <div class="lph">
+      <strong>قائمة اللجنة</strong>
+      <span id="listCount"></span>
+      <button id="listHide" class="ghost small" type="button">إخفاء</button>
+    </div>
+    <div class="pdfprev">
+      <table class="prevtbl" id="listTbl"></table>
+    </div>
+  </section>
 
   <section class="calc">
     <div class="calchead">

@@ -51,7 +51,6 @@
   } catch (e) { }
 
   var list = null;          // { headers: [], rows: [[]], map: {ship, company, cargo, qty, dock} }
-  var pendingList = null;   // parsed but not saved yet
   try {
     var rawList = localStorage.getItem(LISTKEY);
     if (rawList) list = JSON.parse(rawList);
@@ -310,23 +309,79 @@
     });
   }
 
+  function renderListPanel() {
+    var panel = document.getElementById('listPanel');
+    var tb = document.getElementById('listTbl');
+    if (!panel || !tb) return;
+    tb.innerHTML = '';
+    if (!list || !list.rows || !list.rows.length) { panel.hidden = true; return; }
+    var m = list.map || {};
+    var cols = [
+      ['ship', 'إسم الباخرة'], ['company', 'الشركة'], ['cargo', 'البضاعة'],
+      ['qty', 'الكمية بالطن'], ['dock', 'رصيف التراكي'], ['section', 'القسم'], ['trip', 'رقم الرحلة']
+    ];
+    var idx = [];
+    var tr = document.createElement('tr');
+    cols.forEach(function (c, ci) {
+      var i = m[c[0]];
+      if (c[0] === 'section') i = list.headers.indexOf('القسم');
+      if (c[0] === 'trip') i = list.headers.indexOf('رقم الرحلة');
+      idx.push(i);
+      var th = document.createElement('th');
+      th.className = 'c' + ci;
+      th.textContent = c[1];
+      tr.appendChild(th);
+    });
+    tb.appendChild(tr);
+    list.rows.forEach(function (row) {
+      var r = document.createElement('tr');
+      idx.forEach(function (i, ci) {
+        var td = document.createElement('td');
+        td.className = 'c' + ci;
+        var v = i >= 0 ? row[i] : '';
+        td.textContent = v === null || v === undefined ? '' : String(v);
+        r.appendChild(td);
+      });
+      tb.appendChild(r);
+    });
+    var cnt = document.getElementById('listCount');
+    if (cnt) cnt.textContent = list.rows.length + ' باخرة';
+    panel.hidden = false;
+  }
+
   function refreshListInfo() {
     var box = document.getElementById('listInfo');
     if (!box) return;
     if (list && list.rows && list.rows.length) {
       box.innerHTML = '';
-      box.appendChild(el('span', { text: 'القائمة: ' + list.rows.length + ' سطر' }));
-      var b = el('button', { class: 'ghost small', type: 'button', text: 'تغيير القائمة' });
-      b.addEventListener('click', function () { document.getElementById('listFile').click(); });
-      var c = el('button', { class: 'ghost small danger', type: 'button', text: 'مسح القائمة' });
-      c.addEventListener('click', function () {
+      box.appendChild(el('span', { text: 'قائمة التراكي: ' + list.rows.length + ' باخرة' }));
+      var v = el('a', { href: '#', class: 'lnk', text: 'عرض' });
+      v.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        var panel = document.getElementById('listPanel');
+        if (!panel) return;
+        panel.hidden = !panel.hidden;
+        if (!panel.hidden) { renderListPanel(); panel.scrollIntoView({ block: 'nearest' }); }
+        refreshListInfo();
+      });
+      box.appendChild(v);
+      var b = el('a', { href: '#', class: 'lnk', text: 'تغيير' });
+      b.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        document.getElementById('listFile').click();
+      });
+      var c = el('a', { href: '#', class: 'lnk danger', text: 'مسح' });
+      c.addEventListener('click', function (ev) {
+        ev.preventDefault();
         list = null; saveList(); refreshShipOptions(); refreshListInfo();
+        var lp = document.getElementById('listPanel');
+        if (lp) lp.hidden = true;
         showMsg('اتمسحت القائمة.');
       });
       box.appendChild(b);
       box.appendChild(c);
     } else {
-      box.textContent = 'مفيش قائمة محمّلة. ارفع شيت التراكي أو CSV وهتظهر البواخر في اختيار إسم الباخرة.';
+      box.textContent = 'مفيش قائمة محمّلة — ارفع ملف اللجنة وهتظهر البواخر لوحدها.';
     }
   }
 
@@ -382,9 +437,7 @@
       var body = rows.map(function (r) {
         return [r.ship, r.company, r.cargo, r.qty, r.berth, r.section, r.trip];
       });
-      pendingList = { headers: headers, rows: body, map: guessMap(headers), source: 'pdf' };
-      showMapPanel();
-      showMsg('لقيت ' + rows.length + ' باخرة في الـPDF. راجع السطور وعدّل أي خانة، وبعدين احفظ.');
+      applyList(headers, body, 'pdf');
     }).catch(function (err) {
       showMsg('مش عارف أقرا الـPDF ده (' + (err && err.message ? err.message : 'ملف غير معروف') + '). لو الملف صورة أو محمي بكلمة سر مش هينفع.', true);
     });
@@ -539,68 +592,30 @@
       showMsg('لقيت صف العناوين بس مفيش أي سطر تحته. الملف فاضي.', true);
       return;
     }
-    pendingList = { headers: headers, rows: body, map: guessMap(headers) };
-    showMapPanel();
-    var m = pendingList.map;
-    if (m.ship < 0) {
-      showMsg('لقيت ' + body.length + ' سطر بس مفيش عمود واضح فيه أسماء البواخر. اختار عمود إسم الباخرة من القايمة تحت.', true);
+    applyList(headers, body, 'file');
+  }
+
+  function applyList(headers, body, source) {
+    var map = guessMap(headers);
+    if (map.ship < 0) {
+      showMsg('مفيش عمود فيه أسماء البواخر في الملف — تأكد إن أول صف فيه أسماء الأعمدة.', true);
+      return;
     }
-  }
-
-  function showMapPanel() {
-    var panel = document.getElementById('mapPanel');
-    var grid = document.getElementById('mapGrid');
-    grid.innerHTML = '';
-    var p = pendingList;
-    grid.appendChild(el('div', { class: 'maphint', text: 'لقيته ' + p.rows.length + ' سطر و' + p.headers.length + ' عمود. ظبط الأعمدة لو التخمين غلط:' }));
-    MAPFIELDS.forEach(function (f) {
-      var row = el('label', { class: 'maprow' });
-      row.appendChild(el('span', { text: f[1] }));
-      var sel = el('select', { 'data-field': f[0] });
-      sel.appendChild(el('option', { value: '-1', text: '— مش موجود —' }));
-      p.headers.forEach(function (h, i) {
-        var o = el('option', { value: String(i), text: h || ('عمود ' + (i + 1)) });
-        if (p.map[f[0]] === i) o.selected = true;
-        sel.appendChild(o);
-      });
-      sel.addEventListener('change', function () { p.map[f[0]] = parseInt(sel.value, 10); });
-      row.appendChild(sel);
-      grid.appendChild(row);
-    });
-    if (p.source === 'pdf') renderPreview(grid, p);
-    panel.hidden = false;
-  }
-
-  function renderPreview(grid, p) {
-    var wrap = el('div', { class: 'pdfprev' });
-    wrap.appendChild(el('div', { class: 'maphint', text: 'راجع السطور دي قبل الحفظ — أي خانة تقدر تعدّلها بالضغط عليها:' }));
-    var tb = el('table', { class: 'prevtbl' });
-    var tr = el('tr');
-    p.headers.forEach(function (h) { tr.appendChild(el('th', { text: h })); });
-    tb.appendChild(tr);
-    p.rows.forEach(function (row, ri) {
-      var r = el('tr');
-      row.forEach(function (c, ci) {
-        var td = el('td', { contenteditable: 'true', text: c === null || c === undefined ? '' : String(c) });
-        td.addEventListener('input', function () { p.rows[ri][ci] = td.textContent; });
-        r.appendChild(td);
-      });
-      tb.appendChild(r);
-    });
-    wrap.appendChild(tb);
-    grid.appendChild(wrap);
-  }
-
-  function commitList() {
-    if (!pendingList) return;
-    if (pendingList.map.ship < 0) { showMsg('مش هينفع أحفظ من غير عمود إسم الباخرة. اختار العمود الصح من القايمة.', true); return; }
-    list = pendingList;
-    pendingList = null;
+    list = { headers: headers, rows: body, map: map, source: source };
     saveList();
-    document.getElementById('mapPanel').hidden = true;
     refreshShipOptions();
+    renderListPanel();
     refreshListInfo();
-    showMsg('اتحفظت القائمة (' + list.rows.length + ' سطر). اكتب اسم الباخرة وهيتملا لوحده.');
+    var lp = document.getElementById('listPanel');
+    if (lp && !lp.hidden) {
+      try { lp.scrollIntoView({ block: 'start', behavior: 'smooth' }); } catch (e) { lp.scrollIntoView(); }
+    }
+    var n = body.length;
+    var sec = 0;
+    if (map.dock >= 0) {
+      body.forEach(function (r) { if (String(r[map.dock] || '').trim()) sec++; });
+    }
+    showMsg('اتقرت ' + n + ' باخرة. اكتب اسم الباخرة في الجدول والباقي هيتلا لوحده.');
   }
 
   /* ================= calculator ================= */
@@ -875,17 +890,18 @@
     document.getElementById('getXlsx').addEventListener('click', doXlsx);
     document.getElementById('getPdf').addEventListener('click', doPdf);
 
+    var hideBtn = document.getElementById('listHide');
+    if (hideBtn) hideBtn.addEventListener('click', function () {
+      document.getElementById('listPanel').hidden = true;
+      refreshListInfo();
+    });
+    if (list && list.rows && list.rows.length) renderListPanel();
     document.getElementById('listBtn').addEventListener('click', function () {
       document.getElementById('listFile').click();
     });
     document.getElementById('listFile').addEventListener('change', function (e) {
       if (e.target.files && e.target.files[0]) readFile(e.target.files[0]);
       e.target.value = '';
-    });
-    document.getElementById('mapSave').addEventListener('click', commitList);
-    document.getElementById('mapCancel').addEventListener('click', function () {
-      pendingList = null;
-      document.getElementById('mapPanel').hidden = true;
     });
 
     var ci = document.getElementById('calcIn');
