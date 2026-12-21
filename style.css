@@ -92,3 +92,10 @@ thead th{position:sticky}
 .tape .expr{color:#5a6b7a; direction:ltr}
 .tape .eq{color:#9aa9b6}
 .tapeval{background:#eaf4ec; border:1px solid #c6e0cd; color:#1f6f43; border-radius:5px; padding:2px 8px; font:inherit; cursor:pointer}
+
+/* ---- PDF preview (committee import) ---- */
+.pdfprev { margin-top: 10px; overflow: auto; max-height: 46vh; border: 1px solid #d5dbe3; border-radius: 8px; }
+.prevtbl { border-collapse: collapse; width: 100%; font-size: 13px; }
+.prevtbl th, .prevtbl td { border: 1px solid #e2e6ec; padding: 4px 6px; text-align: right; white-space: nowrap; }
+.prevtbl th { background: #eef3fa; position: sticky; top: 0; font-weight: 700; }
+.prevtbl td[contenteditable="true"]:focus { outline: 2px solid #2e75b6; background: #fffdf2; }

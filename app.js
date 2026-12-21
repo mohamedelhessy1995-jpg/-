@@ -330,24 +330,64 @@
     }
   }
 
-  /* ---- file reading: csv or xlsx ---- */
+  /* ---- file reading: csv, xlsx or committee PDF ---- */
+  function ext(name) {
+    var m = /\.([a-z0-9]+)$/.exec((name || '').toLowerCase());
+    return m ? m[1] : '';
+  }
+
   function readFile(file) {
-    var name = (file.name || '').toLowerCase();
+    var name = file.name || '';
+    var e = ext(name);
+    if (['xlsx', 'xls', 'csv', 'txt', 'pdf'].indexOf(e) < 0) {
+      showMsg('الملف ده (' + (e ? '.' + e : 'بدون امتداد') + ') مش من الأنواع اللي بقراها. ارفع شيت .xlsx أو .csv أو ملف اللجنة .pdf.', true);
+      return;
+    }
     var fr = new FileReader();
+    fr.onerror = function () {
+      showMsg('مقدرتش أفتح الملف من الجهاز. جرّب تختاره تاني.', true);
+    };
     fr.onload = function () {
       try {
-        if (name.slice(-4) === '.csv' || name.slice(-4) === '.txt') {
-          handleParsed(parseCsv(new TextDecoder('utf-8').decode(new Uint8Array(fr.result))));
+        if (e === 'csv' || e === 'txt') {
+          var txt = new TextDecoder('utf-8').decode(new Uint8Array(fr.result));
+          if (!txt.trim()) { showMsg('الملف فاضي — مفيش أي بيانات جواه.', true); return; }
+          handleParsed(parseCsv(txt));
+        } else if (e === 'pdf') {
+          readCommitteePdf(fr.result);
         } else {
-          readXlsx(fr.result).then(handleParsed).catch(function (e) {
-            showMsg('مقدرتش أقرا الملف: ' + e.message + '. لو الشيت قديم، اعمله Save As CSV وارفعه.', true);
+          readXlsx(fr.result).then(handleParsed).catch(function (err) {
+            showMsg('مش عارف أفتح الملف كإكسل (' + (err && err.message ? err.message : 'ملف غير معروف') + '). لو الشيت قديم أو محمي، افتحه على الكمبيوتر واعمله Save As CSV وارفعه.', true);
           });
         }
-      } catch (e) {
-        showMsg('مقدرتش أقرا الملف: ' + e.message, true);
+      } catch (err2) {
+        showMsg('حصلت مشكلة وأنا بقرا الملف: ' + (err2 && err2.message ? err2.message : err2), true);
       }
     };
     fr.readAsArrayBuffer(file);
+  }
+
+  function readCommitteePdf(buf) {
+    if (!window.PdfRows || !window.PdfRead) {
+      showMsg('قارئ الـPDF مش محمّل في الصفحة. ارفع شيت .xlsx أو .csv.', true);
+      return;
+    }
+    showMsg('بقرا الـPDF...');
+    window.PdfRows.extract(buf).then(function (rows) {
+      if (!rows || !rows.length) {
+        showMsg('الـPDF مفتوح بس ملقيتش فيه جدول بواخر. لو الملف صورة (سكانر) مش هينفع — لازم يكون PDF من الكمبيوتر.', true);
+        return;
+      }
+      var headers = ['إسم الباخرة', 'الشركة', 'البضاعة', 'الكمية بالطن', 'رصيف التراكي', 'القسم', 'رقم الرحلة'];
+      var body = rows.map(function (r) {
+        return [r.ship, r.company, r.cargo, r.qty, r.berth, r.section, r.trip];
+      });
+      pendingList = { headers: headers, rows: body, map: guessMap(headers), source: 'pdf' };
+      showMapPanel();
+      showMsg('لقيت ' + rows.length + ' باخرة في الـPDF. راجع السطور وعدّل أي خانة، وبعدين احفظ.');
+    }).catch(function (err) {
+      showMsg('مش عارف أقرا الـPDF ده (' + (err && err.message ? err.message : 'ملف غير معروف') + '). لو الملف صورة أو محمي بكلمة سر مش هينفع.', true);
+    });
   }
 
   function parseCsv(text) {
@@ -485,7 +525,7 @@
   }
 
   function handleParsed(rows) {
-    if (!rows || !rows.length) { showMsg('الملف فاضي.', true); return; }
+    if (!rows || !rows.length) { showMsg('الملف فاضي — مفيش صفوف جواه.', true); return; }
     var headAt = 0;
     for (var i = 0; i < Math.min(rows.length, 8); i++) {
       var filled = (rows[i] || []).filter(function (c) { return String(c).trim() !== ''; }).length;
@@ -495,8 +535,16 @@
     var body = rows.slice(headAt + 1).filter(function (r) {
       return (r || []).some(function (c) { return String(c).trim() !== ''; });
     });
+    if (body.length === 0) {
+      showMsg('لقيت صف العناوين بس مفيش أي سطر تحته. الملف فاضي.', true);
+      return;
+    }
     pendingList = { headers: headers, rows: body, map: guessMap(headers) };
     showMapPanel();
+    var m = pendingList.map;
+    if (m.ship < 0) {
+      showMsg('لقيت ' + body.length + ' سطر بس مفيش عمود واضح فيه أسماء البواخر. اختار عمود إسم الباخرة من القايمة تحت.', true);
+    }
   }
 
   function showMapPanel() {
@@ -519,12 +567,33 @@
       row.appendChild(sel);
       grid.appendChild(row);
     });
+    if (p.source === 'pdf') renderPreview(grid, p);
     panel.hidden = false;
+  }
+
+  function renderPreview(grid, p) {
+    var wrap = el('div', { class: 'pdfprev' });
+    wrap.appendChild(el('div', { class: 'maphint', text: 'راجع السطور دي قبل الحفظ — أي خانة تقدر تعدّلها بالضغط عليها:' }));
+    var tb = el('table', { class: 'prevtbl' });
+    var tr = el('tr');
+    p.headers.forEach(function (h) { tr.appendChild(el('th', { text: h })); });
+    tb.appendChild(tr);
+    p.rows.forEach(function (row, ri) {
+      var r = el('tr');
+      row.forEach(function (c, ci) {
+        var td = el('td', { contenteditable: 'true', text: c === null || c === undefined ? '' : String(c) });
+        td.addEventListener('input', function () { p.rows[ri][ci] = td.textContent; });
+        r.appendChild(td);
+      });
+      tb.appendChild(r);
+    });
+    wrap.appendChild(tb);
+    grid.appendChild(wrap);
   }
 
   function commitList() {
     if (!pendingList) return;
-    if (pendingList.map.ship < 0) { showMsg('اختار عمود إسم الباخرة الأول.', true); return; }
+    if (pendingList.map.ship < 0) { showMsg('مش هينفع أحفظ من غير عمود إسم الباخرة. اختار العمود الصح من القايمة.', true); return; }
     list = pendingList;
     pendingList = null;
     saveList();
